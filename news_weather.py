@@ -129,9 +129,7 @@ def vilage(key, nx, ny):
     return {"base": base.strftime("%Y%m%d") + f"{h:02d}00", "hours": out}
 
 
-def mid(key):
-    now = now_kst()
-    tm = now.strftime("%Y%m%d") + ("1800" if now.hour >= 18 else "0600") if now.hour >= 6 else (now - timedelta(days=1)).strftime("%Y%m%d") + "1800"
+def _mid_kma(key, tm):
     land = items(get(KMA + "/MidFcstInfoService/getMidLandFcst", {"serviceKey": key, "pageNo": 1, "numOfRows": 10, "dataType": "JSON", "regId": LOC["mid_land"], "tmFc": tm}))
     ta = items(get(KMA + "/MidFcstInfoService/getMidTa", {"serviceKey": key, "pageNo": 1, "numOfRows": 10, "dataType": "JSON", "regId": LOC["mid_ta"], "tmFc": tm}))
     land, ta = (land[0] if land else {}), (ta[0] if ta else {})
@@ -147,7 +145,51 @@ def mid(key):
             day.update(tmin=ta.get(f"taMin{n}"), tmax=ta.get(f"taMax{n}"))
         if len(day) > 1:
             days.append(day)
-    return {"tmFc": tm, "days": days}
+    return days
+
+
+# Open-Meteo(무료·열쇠 없음) 날씨 코드 → 기상청식 하늘 상태
+def _wmo(c):
+    c = int(c or 0)
+    return ("맑음" if c == 0 else "구름많음" if c in (1, 2) else "흐림" if c in (3, 45, 48) else "비" if 51 <= c <= 67 else
+            "눈" if 71 <= c <= 77 or c in (85, 86) else "소나기" if 80 <= c <= 82 else "비" if c >= 95 else "흐림")
+
+
+def _mid_openmeteo():
+    q = urllib.parse.urlencode({"latitude": LOC["lat"], "longitude": LOC["lon"], "timezone": "Asia/Seoul", "forecast_days": 11,
+                                "hourly": "weather_code,precipitation_probability", "daily": "temperature_2m_min,temperature_2m_max"})
+    with urllib.request.urlopen(urllib.request.Request("https://api.open-meteo.com/v1/forecast?" + q, headers={"User-Agent": "news-weather"}), timeout=20) as r:
+        j = json.loads(r.read())
+    H, Dd = j["hourly"], j["daily"]
+    hr = {t: (c, p) for t, c, p in zip(H["time"], H["weather_code"], H["precipitation_probability"])}
+    days = []
+    for d, lo, hi in zip(Dd["time"], Dd["temperature_2m_min"], Dd["temperature_2m_max"]):
+        am = [hr[f"{d}T{h:02d}:00"] for h in range(6, 12) if f"{d}T{h:02d}:00" in hr]
+        pm = [hr[f"{d}T{h:02d}:00"] for h in range(12, 18) if f"{d}T{h:02d}:00" in hr]
+        if not am or not pm or lo is None:
+            continue
+        pick = lambda xs: max(xs, key=lambda x: (x[0] or 0))  # 그 반나절의 가장 궂은 날씨
+        days.append({"date": d.replace("-", ""), "am": _wmo(pick(am)[0]), "pm": _wmo(pick(pm)[0]),
+                     "popAm": max(x[1] or 0 for x in am), "popPm": max(x[1] or 0 for x in pm), "tmin": lo, "tmax": hi})
+    return days
+
+
+def mid(key):
+    """기상청 중기예보(4~10일 뒤). 이번 발표가 아직 없으면 직전 발표들을, 그래도 없으면 Open-Meteo로 채운다."""
+    now = now_kst()
+    tm0 = datetime.strptime(now.strftime("%Y%m%d") + ("1800" if now.hour >= 18 else "0600"), "%Y%m%d%H%M") if now.hour >= 6 \
+        else datetime.strptime((now - timedelta(days=1)).strftime("%Y%m%d") + "1800", "%Y%m%d%H%M")
+    errs = []
+    for back in range(3):
+        tm = (tm0 - timedelta(hours=12 * back)).strftime("%Y%m%d%H%M")
+        try:
+            days = _mid_kma(key, tm)
+            if days:
+                return {"tmFc": tm, "days": days, "src": "kma"}
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{tm}: {str(e)[:60]}")
+    days = _mid_openmeteo()
+    return {"tmFc": None, "days": days, "src": "openmeteo", "kma_err": errs}
 
 
 def air(key):

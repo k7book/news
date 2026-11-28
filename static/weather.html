@@ -246,7 +246,7 @@ footer{margin-top:22px;padding-top:10px;border-top:1px solid var(--rule);color:v
 <!--WX_HEADER-->
 <header class="top"><h1>파주 운정 날씨</h1><span class="sub" id="sub">불러오는 중…</span></header>
 <div id="body"></div>
-<footer>날씨 자료: 기상청 동네예보·중기예보·생활기상지수, 에어코리아(운정 측정소) · 날씨 뉴스: 구글 뉴스 · 날씨 아이콘: Meteocons(Bas Milius, MIT)<br>
+<footer>날씨 자료: 기상청 동네예보·중기예보·생활기상지수, 에어코리아(운정 측정소) · 날씨 뉴스: 구글 뉴스 · 중기예보가 없을 때 4일 뒤부터: Open-Meteo(CC BY 4.0) · 날씨 아이콘: 자체 제작<br>
 생활지수 중 자외선은 기상청 발표, 나머지는 예보로 계산한 값입니다. 약 1시간마다 새로 받습니다.<br><a href="sources.html">뉴스 출처 보기 →</a></footer>
 </div>
 <script>
@@ -450,7 +450,7 @@ function render(D){
     <div class="hscroll"><div class="hrow2" style="width:${n * W}px">${hcells}</div><svg class="hgraph" width="${n * W}" height="${Hh}">${graph}</svg></div></section>`;
 
   // ④ 10일 예보: 하루 한 줄 — 요일·날짜 / 오전·오후 아이콘 / 강수확률 / 최저 · 기온 막대 · 최고 (2026-11-29 목록형으로)
-  const d10 = days.filter(d => d.date >= today).slice(0, 10);
+  const d10 = days.filter(d => d.date >= today).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 10);
   const gmn = Math.min(...d10.map(d => d.tmin)), gmx = Math.max(...d10.map(d => d.tmax)), gsp = Math.max(1, gmx - gmn);
   const wrows = d10.map(d => { const L = dlab(d.date, now), wd = L.d.getDay(), we = wd === 0 ? " sun" : wd === 6 ? " sat" : "";
     const pop = Math.max(+(d.am && d.am.pop) || 0, +(d.pm && d.pm.pop) || 0), lo = Math.round(d.tmin), hi = Math.round(d.tmax);
@@ -459,7 +459,7 @@ function render(D){
     return `<div class="wkr${L.rel === "오늘" ? " on" : ""}"><div class="wkd${we}"><b>${L.rel}</b><span>${L.md}</span></div>
       <div class="wki">${half(d.am)}${half(d.pm)}</div><div class="wkp${pop >= 50 ? " hi" : ""}">${pop}%</div>
       <div class="wkt num"><i class="mn">${lo}°</i><span class="wkbar"><span style="left:${left.toFixed(1)}%;width:${wid.toFixed(1)}%;background:linear-gradient(90deg,${tc(d.tmin)},${tc(d.tmax)})"></span></span><i class="mx">${hi}°</i></div></div>`; }).join("");
-  const weekCard = `<section class="wcard"><div class="h2row"><h2>10일 예보</h2><span class="hint">오전 · 오후 · 강수확률 · 3일은 기상청 단기예보, 그 뒤는 중기예보</span></div>
+  const weekCard = `<section class="wcard"><div class="h2row"><h2>10일 예보</h2><span class="hint">오전 · 오후 · 강수확률 · 4일 뒤부터 ${D.mid && D.mid.src === "openmeteo" ? "Open-Meteo" : "기상청 중기예보"}</span></div>
     <div class="wk10">${wrows}</div></section>`;
   // ⑤ 미세먼지 (오른쪽)
   const ring = (v, max, g, label) => { const r = 40, c = 2 * Math.PI * r, f = Math.min(1, (parseFloat(v) || 0) / max) * .75;
