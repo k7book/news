@@ -229,6 +229,18 @@ footer{margin-top:22px;padding-top:10px;border-top:1px solid var(--rule);color:v
 .rdr .rctl button{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:14px;flex:none}
 .rdr .rctl input{flex:1;accent-color:var(--ink)}
 .rdr .rctl span{font-size:12px;color:var(--dim);white-space:nowrap}
+.wk10{display:flex;flex-direction:column}
+.wkr{display:grid;grid-template-columns:minmax(78px,1.1fr) 84px 52px minmax(170px,3fr);align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--rule)}
+.wkr:last-child{border-bottom:0}
+.wkr.on{background:var(--paper-2);border-radius:8px;border-bottom-color:transparent}
+.wkd{display:flex;align-items:baseline;gap:7px;white-space:nowrap}.wkd b{font-size:16px}.wkd span{font-size:12.5px;color:var(--muted)}
+.wkr.on .wkd b{color:var(--red)}.wkd.sun b{color:var(--red)}.wkd.sat b{color:var(--cold)}
+.wki{display:flex;gap:8px;justify-content:center}.wki img{display:block}.wkn{display:inline-block;width:34px;text-align:center;color:var(--muted)}
+.wkp{font-size:14px;color:var(--muted);text-align:right}.wkp.hi{color:var(--cold);font-weight:700}
+.wkt{display:flex;align-items:center;gap:10px;font-style:normal}.wkt i{font-style:normal;font-size:17px;width:34px}.wkt .mn{text-align:right}
+.wkbar{position:relative;flex:1;height:8px;border-radius:4px;background:var(--paper-2)}.wkr.on .wkbar{background:var(--paper-3)}
+.wkbar span{position:absolute;top:0;bottom:0;border-radius:4px}
+@media(max-width:560px){.wkr{grid-template-columns:62px 70px 40px minmax(0,1fr);gap:4px;padding:8px 4px}.wki{gap:2px}.wki img{width:30px;height:30px}.wkt{gap:6px}.wkt i{font-size:15px;width:28px}.wkd{flex-direction:column;gap:0}}
 </style></head>
 <body><div class="w">
 <!--WX_HEADER-->
@@ -437,13 +449,18 @@ function render(D){
   const hourCard = `<section class="wcard"><div class="h2row"><h2>시간별 예보</h2><div class="htabs">${tabs}</div></div>
     <div class="hscroll"><div class="hrow2" style="width:${n * W}px">${hcells}</div><svg class="hgraph" width="${n * W}" height="${Hh}">${graph}</svg></div></section>`;
 
-  // ④ 10일 예보: 주요 3일(크게) + 나머지 7일(작게)
-  const rest = days.filter(d => d.date >= today).slice(3, 10).map(d => { const L = dlab(d.date, now), we = L.d.getDay() === 0 ? " sun" : L.d.getDay() === 6 ? " sat" : "";
-    const pop = Math.max(+(d.am && d.am.pop) || 0, +(d.pm && d.pm.pop) || 0);
-    return `<div class="rd"><div class="rdd${we}"><b>${L.rel}</b><span>${L.md}</span></div><div class="rdi">${d.am ? ic(d.am.sky, false, 34) : ""}${d.pm ? ic(d.pm.sky, false, 34) : ""}</div>
-      <div class="rdp${pop >= 50 ? " hi" : ""}">${pop ? "☂ " + pop + "%" : "&nbsp;"}</div><div class="rdt num"><i class="mn">${Math.round(d.tmin)}°</i><i class="mx">${Math.round(d.tmax)}°</i></div></div>`; }).join("");
-  const weekCard = `<section class="wcard"><div class="h2row"><h2>10일 예보</h2><span class="hint">3일은 기상청 단기예보, 그 뒤는 중기예보</span></div>
-    <div class="three">${three}</div><div class="rest">${rest}</div></section>`;
+  // ④ 10일 예보: 하루 한 줄 — 요일·날짜 / 오전·오후 아이콘 / 강수확률 / 최저 · 기온 막대 · 최고 (2026-11-29 목록형으로)
+  const d10 = days.filter(d => d.date >= today).slice(0, 10);
+  const gmn = Math.min(...d10.map(d => d.tmin)), gmx = Math.max(...d10.map(d => d.tmax)), gsp = Math.max(1, gmx - gmn);
+  const wrows = d10.map(d => { const L = dlab(d.date, now), wd = L.d.getDay(), we = wd === 0 ? " sun" : wd === 6 ? " sat" : "";
+    const pop = Math.max(+(d.am && d.am.pop) || 0, +(d.pm && d.pm.pop) || 0), lo = Math.round(d.tmin), hi = Math.round(d.tmax);
+    const half = x => x ? ic(x.sky, false, 34) : '<span class="wkn">–</span>';
+    const left = (d.tmin - gmn) / gsp * 100, wid = Math.max(4, (d.tmax - d.tmin) / gsp * 100);
+    return `<div class="wkr${L.rel === "오늘" ? " on" : ""}"><div class="wkd${we}"><b>${L.rel}</b><span>${L.md}</span></div>
+      <div class="wki">${half(d.am)}${half(d.pm)}</div><div class="wkp${pop >= 50 ? " hi" : ""}">${pop}%</div>
+      <div class="wkt num"><i class="mn">${lo}°</i><span class="wkbar"><span style="left:${left.toFixed(1)}%;width:${wid.toFixed(1)}%;background:linear-gradient(90deg,${tc(d.tmin)},${tc(d.tmax)})"></span></span><i class="mx">${hi}°</i></div></div>`; }).join("");
+  const weekCard = `<section class="wcard"><div class="h2row"><h2>10일 예보</h2><span class="hint">오전 · 오후 · 강수확률 · 3일은 기상청 단기예보, 그 뒤는 중기예보</span></div>
+    <div class="wk10">${wrows}</div></section>`;
   // ⑤ 미세먼지 (오른쪽)
   const ring = (v, max, g, label) => { const r = 40, c = 2 * Math.PI * r, f = Math.min(1, (parseFloat(v) || 0) / max) * .75;
     return `<div class="ring ${g.c}"><svg viewBox="0 0 100 100"><g transform="rotate(135 50 50)"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--paper-2)" stroke-width="9" stroke-dasharray="${c * .75} ${c}" stroke-linecap="round"/><circle cx="50" cy="50" r="${r}" fill="none" stroke="currentColor" stroke-width="9" stroke-dasharray="${c * f} ${c}" stroke-linecap="round"/></g><text x="50" y="50" text-anchor="middle" class="rg">${g.t}</text><text x="50" y="66" text-anchor="middle" class="rv">${v && v !== "-" ? v + "㎍/㎥" : ""}</text></svg><span>${label}</span></div>`; };
