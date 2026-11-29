@@ -3020,6 +3020,7 @@ a{color:inherit;text-decoration:none}a:hover{text-decoration:underline;text-unde
 .bcast .bcard2 .bcl li{padding:0;border:0}
 .bcast .bcard2 .bcl a{flex-direction:column;gap:7px}
 .bcast .bcard2 .bci{width:100%}
+.bcast .bcard2 .bcl a{position:relative}.bcast .bcard2 .bcl a>.lk{position:absolute;top:6px;right:6px;margin:0;padding:3px 4px;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;line-height:0}
 .bcast .bcard2 .bct{font-size:15px;line-height:1.42}
 .bcast .bcard2 .bcr{margin:5px 0 0;font-size:12.5px}
 .bcast .bcard2.bcoff .bcno{margin:0;align-self:center}
