@@ -192,6 +192,16 @@ def fetch_feed(feed):
         items.append({"title": text(it, "title"), "url": text(it, "link") or (it.find("guid").text if it.find("guid") is not None else ""),
                       "date": item_date(it), "img": item_image(it), "desc": item_desc(it) if not feed.get("by_source") else "",
                       "_src": (src.text or "").strip() if src is not None else ""})
+    if not items and root.tag.endswith("urlset"):  # 구글 뉴스 사이트맵(중앙일보·한국일보 latest-articles): 제목·발행 시각·주소
+        SM, NW, IM = "{http://www.sitemaps.org/schemas/sitemap/0.9}", "{http://www.google.com/schemas/sitemap-news/0.9}", "{http://www.google.com/schemas/sitemap-image/1.1}"
+        for u in root.iter(SM + "url"):
+            nn = u.find(NW + "news")
+            if nn is None:
+                continue
+            img = u.find(IM + "image/" + IM + "loc")
+            items.append({"title": text(nn, NW + "title"), "url": text(u, SM + "loc"),
+                          "date": parse_date(text(nn, NW + "publication_date")), "img": img.text.strip() if img is not None and img.text else None,
+                          "desc": ""})
     if not items:
         for it in root.iter(ATOM + "entry"):
             link = it.find(ATOM + "link")
@@ -3782,7 +3792,9 @@ HOMEPAGES = {"연합뉴스": "https://www.yna.co.kr", "한겨레": "https://www.
              "KBS": "https://news.kbs.co.kr", "MBC": "https://imnews.imbc.com",
              "파이낸셜뉴스": "https://www.fnnews.com", "이데일리": "https://www.edaily.co.kr",
              "헤럴드경제": "https://biz.heraldcorp.com", "머니투데이": "https://www.mt.co.kr", "프레시안": "https://www.pressian.com",
-             "전자신문": "https://www.etnews.com", "ZDNet Korea": "https://zdnet.co.kr"}
+             "전자신문": "https://www.etnews.com", "ZDNet Korea": "https://zdnet.co.kr",
+             "뉴스1": "https://www.news1.kr", "중앙일보": "https://www.joongang.co.kr", "한국일보": "https://www.hankookilbo.com",
+             "연합뉴스TV": "https://www.yonhapnewstv.co.kr"}
 EXCLUDED = [("네이트 뉴스 랭킹", "robots.txt가 모든 수집기를 차단(User-agent: * Disallow: /) — 검색엔진만 허용", "2026-10-24 재확인"),
             ("네이버 뉴스 랭킹", "robots.txt가 모든 수집기를 차단(User-agent: * Disallow: /)", "2026-10-19"),
             ("네이버 뉴스 검색 API", "개발자센터 신규 신청 종료(2026-07-30), 바뀐 약관(9-07)이 결과 저장·캐싱·AI 입력 금지", "2026-10-24"),
@@ -3796,7 +3808,8 @@ EXCLUDED = [("네이트 뉴스 랭킹", "robots.txt가 모든 수집기를 차�
             ("서울신문·미디어오늘·아시아경제·YTN RSS", "robots.txt가 수집을 막음", "2026-11-20"),
             ("서울경제 RSS", "안내 페이지가 개인·비상업 용도로만 허용(여러 이용자 대상 이용·AI 학습 금지)", "2026-11-20"),
             ("시사IN RSS", "2024-06 이후 갱신 멈춤", "2026-11-20"),
-            ("한국일보·뉴스1·연합뉴스TV·정책브리핑 RSS", "주소 오류 또는 접속 차단", "2026-11-20")]
+            ("정책브리핑 RSS", "주소 오류 또는 접속 차단", "2026-11-20"),
+            ("문화일보", "사이트 방화벽이 접속을 막음(robots.txt도 403)", "2026-12-14")]
 
 
 def render_sources(feeds, status, now):

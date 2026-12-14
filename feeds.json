@@ -510,5 +510,55 @@
   "outlet": "ZDNet Korea",
   "category": "경제",
   "url": "https://feeds.feedburner.com/zdkorea"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "전체",
+  "url": "https://www.news1.kr/api/feeds/google/"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "정치",
+  "url": "https://www.news1.kr/api/feeds/google/?category_id=1"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "경제",
+  "url": "https://www.news1.kr/api/feeds/google/?category_id=13"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "사회",
+  "url": "https://www.news1.kr/api/feeds/google/?category_id=7"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "스포츠",
+  "url": "https://www.news1.kr/api/feeds/google/?category_id=37"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "연예",
+  "url": "https://www.news1.kr/api/feeds/google/?category_id=109"
+ },
+ {
+  "outlet": "뉴스1",
+  "category": "주식",
+  "url": "https://www.news1.kr/api/feeds/google/?category_id=105"
+ },
+ {
+  "outlet": "중앙일보",
+  "category": "전체",
+  "url": "https://www.joongang.co.kr/sitemap/latest-articles"
+ },
+ {
+  "outlet": "한국일보",
+  "category": "전체",
+  "url": "https://www.hankookilbo.com/sitemap/latest-articles"
+ },
+ {
+  "outlet": "연합뉴스TV",
+  "category": "전체",
+  "url": "https://www.yonhapnewstv.co.kr/browse/feed/"
  }
 ]
