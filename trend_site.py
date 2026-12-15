@@ -610,7 +610,12 @@ def daum_home():
             if not robots_allows(DAUM_HOME):
                 _DAUM_BODY.update(b="", e="robots.txt 차단")
             else:
-                _DAUM_BODY.update(b=http_get(DAUM_HOME).decode("utf-8", "ignore"), e=None)
+                try:
+                    b = http_get(DAUM_HOME)
+                except Exception:  # GitHub 서버에서 가끔 시간 초과(2026-12-14~15) → 한 번 더, 더 길게
+                    time.sleep(3)
+                    b = http_get(DAUM_HOME, timeout=30)
+                _DAUM_BODY.update(b=b.decode("utf-8", "ignore"), e=None)
         except Exception as e:
             _DAUM_BODY.update(b="", e=f"{type(e).__name__}: {str(e)[:60]}")
     return _DAUM_BODY["b"], _DAUM_BODY["e"]
@@ -713,10 +718,23 @@ def fetch_daum_magazines(now, days=7):
 DAUM_PHOTO_API = "https://issue.daum.net/api/arms/STYLER_CLUSTER_PHOTO_CONTENTS?id={id}&limit=10"
 
 
+DAUM_PHOTO = os.path.join(HERE, "history", "daum_photo.json")
+
+
+def _daum_photo_cache(now, days, err):
+    """다음 홈을 못 받은 시간에는 직전에 받아 둔 사진을 그대로 쓴다(포토 탭에서 통째로 사라지지 않게)"""
+    lo = (now - timedelta(days=days)).isoformat()
+    try:
+        out = [x for x in json.load(open(DAUM_PHOTO, encoding="utf-8")) if x.get("date", "") >= lo]
+    except Exception:
+        out = []
+    return out, [{"name": "포토 사진으로 본 오늘(다음뉴스)", "ok": False, "count": len(out), "error": err + (f" · 저장분 {len(out)}장 사용" if out else "")}]
+
+
 def fetch_daum_photos(now, days=3):
     body, err = daum_home()
     if err:
-        return [], [{"name": "포토 사진으로 본 오늘(다음뉴스)", "ok": False, "count": 0, "error": err}]
+        return _daum_photo_cache(now, days, err)
     i = body.find("photoClusters:")
     cl = re.findall(r'\{id:(\d+),title:"([^"]*)",hasNext', body[i:i + 4000]) if i >= 0 else []
 
@@ -740,6 +758,13 @@ def fetch_daum_photos(now, days=3):
                             "thumb": "https://img1.daumcdn.net/thumb/R600x0/?fname=" + urllib.parse.quote(img, safe=""),
                             "photos": [{"u": img}], "outlet": r.get("cpName") or "", "col": col, "src": "daum"})
     out.sort(key=lambda x: x["date"], reverse=True)
+    if not out:
+        return _daum_photo_cache(now, days, f"연재 {len(cl)}개, 사진 0장")
+    try:
+        os.makedirs(os.path.dirname(DAUM_PHOTO), exist_ok=True)
+        json.dump(out, open(DAUM_PHOTO, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
     return out, [{"name": "포토 사진으로 본 오늘(다음뉴스)", "ok": bool(out), "count": len(out), "error": f"연재 {len(cl)}개" if out else "사진 0장"}]
 
 
@@ -3376,10 +3401,10 @@ const prev=document.getElementById('gzprev'),next=document.getElementById('gznex
 const nav=on=>{prev.hidden=next.hidden=!on};
 const pdata=(()=>{try{return JSON.parse(document.getElementById('pgdata')?.textContent||'[]')}catch(e){return []}})();
 // 화보 사진을 차례로, 마지막 사진 다음은 다음 화보 첫 사진(이전도 마찬가지) → 끊기지 않고 이어 보기
-function gshow(){const G=pdata[gk];gl=G.p;zi.removeAttribute('src');zi.onerror=null;zi.src=gl[gi];document.getElementById('gzt').textContent=G.t;
+function gshow(){const G=pdata[gk];gl=G.p;zi.removeAttribute('src');zi.onerror=null;zi.referrerPolicy='no-referrer';zi.src=gl[gi];document.getElementById('gzt').textContent=G.t;
 document.getElementById('gzm').textContent='연합뉴스 화보 '+(gk+1)+'/'+pdata.length+' · 사진 '+(gi+1)+' / '+gl.length;document.getElementById('gzl').href=G.u;
 prev.disabled=gk<=0&&gi<=0;next.disabled=gk>=pdata.length-1&&gi>=gl.length-1;
-const nx=gi<gl.length-1?gl[gi+1]:(pdata[gk+1]||{p:[]}).p[0];if(nx)(new Image()).src=nx}  // 다음 사진 미리 받기
+const nx=gi<gl.length-1?gl[gi+1]:(pdata[gk+1]||{p:[]}).p[0];if(nx){const im=new Image();im.referrerPolicy='no-referrer';im.src=nx}}  // 다음 사진 미리 받기
 document.addEventListener('click',e=>{const img=e.target.closest('#pmas .vph img, #pmas .pcnt');if(!img)return;e.preventDefault();
 const a=img.closest('a');gk=+a.dataset.g;gi=0;if(!pdata[gk])return;nav(true);gshow();
 if(z.showModal)z.showModal();else z.setAttribute('open','')});
