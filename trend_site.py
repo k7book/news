@@ -3153,6 +3153,8 @@ ZOOM_DIALOG = ('<dialog id="gzoom" aria-label="그림 크게 보기"><button typ
                '<div class="gzm"><span id="gzm"></span> <a id="gzl" target="_blank" rel="noopener noreferrer">원문 보기 →</a></div></div></dialog>')
 SEARCH_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>'
 SEARCH_ICON_SM = SEARCH_ICON.replace('width="19" height="19"', 'width="14" height="14"')
+# 2026-12-23 맨 위 줄 '플립 보기': 지금 고른 분야를 잡지처럼 넘겨 보는 화면(static/flip.html)을 새 탭으로. 주소의 ?s= 는 JS 의 show() 가 바꿈
+FLIP_BTN = '<a class="pill" id="fliplink" href="flip.html" target="_blank" rel="noopener" style="text-decoration:none" title="지금 분야를 잡지처럼 넘겨 보기 (새 탭)">▦ 플립 보기</a>'
 THEME_JS = """<script>(function(){const b=document.getElementById('thm');if(!b)return;const r=document.documentElement,mq=matchMedia('(prefers-color-scheme: dark)');
 const cur=()=>r.dataset.theme||(mq.matches?'dark':'light');
 const paint=()=>{const d=cur()==='dark';b.textContent=d?'☀ 라이트':'☾ 다크';b.title=d?'신문지 색 라이트 모드로 바꾸기':'다크 모드로 바꾸기';
@@ -3175,6 +3177,7 @@ JS = """
 const tabs=document.querySelectorAll('.nav button[role=tab]'),pgs=document.querySelectorAll('.pg');
 function show(c){tabs.forEach(b=>{const on=b.dataset.c===c;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
 pgs.forEach(p=>p.classList.toggle('on',p.dataset.c===c));try{localStorage.setItem('trend_tab',c)}catch(e){}
+const fl=document.getElementById('fliplink');if(fl)fl.href='flip.html?s='+encodeURIComponent(c);  // 2026-12-23 플립 보기: 지금 분야로 새 탭
 const b=[...tabs].find(x=>x.dataset.c===c),n=b&&b.parentNode;  // 좁은 화면: 고른 탭이 보이게 가운데로
 if(n&&n.scrollWidth>n.clientWidth)n.scrollTo({left:b.offsetLeft-n.offsetLeft-n.clientWidth/2+b.offsetWidth/2});}
 const nav=document.querySelector('.nav');  // 오른쪽에 탭이 더 있으면 끝을 흐리게
@@ -3796,7 +3799,7 @@ def render_page(pages, trends, portals, status, now, nitems, hours, outlets=0, g
 {FONT_LINK}
 <style>{themeize(CSS)}</style></head>
 <body data-built="{esc(now.isoformat())}"><div class="w">
-<div class="dateline"><span>{date} · <span id="age"></span></span><span class="dl-r"><button class="pill rf" id="rf" type="button" title="새 데이터가 있으면 바로 다시 불러옵니다">↻ 새로고침</button>{"" if only else SEARCH_BTN}<button class="pill thm" id="thm" type="button">테마</button></span></div>{THEME_JS}
+<div class="dateline"><span>{date} · <span id="age"></span></span><span class="dl-r"><button class="pill rf" id="rf" type="button" title="새 데이터가 있으면 바로 다시 불러옵니다">↻ 새로고침</button>{"" if only else SEARCH_BTN + FLIP_BTN}<button class="pill thm" id="thm" type="button">테마</button></span></div>{THEME_JS}
 <header class="titlerow"><h1 class="brand"><a class="home" href="index.html#home" title="첫 화면으로">{LOGO_SVG}<span>{esc(brand)}</span></a></h1><p class="motto">{esc(motto or f"여러 언론사가 함께 다룬 순서 · 최근 {hours}시간")}</p></header>
 <nav class="nav" role="tablist">{tabs}</nav>{"" if only else SEARCH_DIALOG + ZOOM_DIALOG + NEWS_DRAWER + '<script type="application/json" id="frameok">' + json.dumps(frame_ok or []) + '</script>'}
 {ticker}
