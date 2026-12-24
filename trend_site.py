@@ -3656,7 +3656,7 @@ def render_portals(portals):
     return "".join(out)
 
 
-# ── 파주 탭 옆칸: 파주시 이달의 축제·전시 (자료: site/paju_fest.json ← news_weather.py, 한국관광공사 행사정보) ──
+# ── 파주 탭 옆칸: 파주시 이달의 축제·전시 (자료: site/paju_fest.json ← news_weather.py, 파주문화재단·파주시·한국관광공사) ──
 PAJU_FEST = r"""<section class="pg fest empty" data-c="파주" id="fest"><div class="shead"><h2 id="fest_h">파주시 축제·전시</h2></div>
 <div class="fest-card"><div class="fest-img" id="fest_img"></div><div class="fest-tt"><b id="fest_t"></b><span class="fest-st" id="fest_st"></span></div>
 <dl class="fest-dl"><dt>장소</dt><dd id="fest_p"></dd><dt>기간</dt><dd id="fest_d"></dd></dl>
@@ -3665,10 +3665,10 @@ PAJU_FEST = r"""<section class="pg fest empty" data-c="파주" id="fest"><div cl
 <script>(function(){var F=[],i=0,el=function(x){return document.getElementById(x)};
 function d(s){return s?s.slice(2,4)+"."+s.slice(4,6)+"."+s.slice(6,8)+".":""}
 function show(){var f=F[i],t=new Date(),T=""+t.getFullYear()+String(t.getMonth()+1).padStart(2,"0")+String(t.getDate()).padStart(2,"0");
- el("fest_img").innerHTML=f.img?'<i class="bg" style="background-image:url(\''+f.img+'\')"></i><img src="'+f.img+'" alt="">':'<div class="fest-noimg">'+f.title+'</div>';
+ el("fest_img").innerHTML=f.img?'<i class="bg" style="background-image:url(\''+f.img+'\')"></i><img src="'+f.img+'" alt="">':'<div class="fest-noimg"></div>';if(!f.img)el("fest_img").firstChild.textContent=f.title;
  el("fest_t").textContent=(f.kind?"["+f.kind+"] ":"")+f.title;var st=f.end<T?["끝남","end"]:f.start>T?["예정","soon"]:["진행중","on"];el("fest_st").textContent=st[0];el("fest_st").className="fest-st "+st[1];
  el("fest_p").textContent=f.addr||"-";el("fest_d").textContent=d(f.start)+" ~ "+d(f.end);
- el("fest_more").href="https://search.naver.com/search.naver?query="+encodeURIComponent(f.title);
+ el("fest_more").href=/^https:\/\//.test(f.url||"")?f.url:"https://search.naver.com/search.naver?query="+encodeURIComponent(f.title);
  el("fest_n").innerHTML="<b>"+(i+1)+"</b> / "+F.length;el("fest_prev").disabled=F.length<2;el("fest_next").disabled=F.length<2}
 fetch("paju_fest.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){F=j.items||[];if(!F.length)return;
  el("fest_h").textContent="파주시 "+j.month+"월 축제·전시";el("fest").classList.remove("empty");show();
@@ -3679,7 +3679,7 @@ fetch("paju_fest.json",{cache:"no-store"}).then(function(r){return r.json()}).th
 PAJU_FEST_GRID = r"""<section class="fgw"><div class="shead"><h2 id="fg_h">파주시 축제·전시</h2><span class="en">FESTIVAL · EXHIBITION</span></div>
 <div class="ffl" id="fg_f"><button type="button" class="on" data-f="all">전체</button><button type="button" data-f="on">진행중</button><button type="button" data-f="soon">예정</button><button type="button" data-f="end">끝남</button></div>
 <div class="fmas" id="fg_m"><p class="note">불러오는 중…</p></div>
-<p class="note">한국관광공사 행사정보와 한국문화정보원 공연·전시 자료 중 파주로 확인되는 것만 모았습니다. 카드를 누르면 네이버 검색으로 자세한 내용을 봅니다.</p></section>
+<p class="note">파주문화재단 공연·전시, 파주시 문화행사, 한국관광공사 행사정보를 모았습니다. 카드를 누르면 원래 안내(없으면 네이버 검색)로 갑니다.</p></section>
 <script>(function(){var M=document.getElementById("fg_m"),F=[],cur="all";
 function un(x){var t=document.createElement("textarea");t.innerHTML=x||"";return t.value}
 function ce(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}

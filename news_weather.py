@@ -7,7 +7,7 @@
 - 화면은 static/weather.html (weather.json 을 읽어 그림), 아이콘은 static/wx/ (Meteocons, MIT)
 - 표준 라이브러리만 사용. 내데스크(desk/weather.py)와 같은 자료 모양을 쓴다.
 """
-import json, math, os, threading, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import html, json, math, os, re, threading, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
@@ -262,35 +262,126 @@ def festivals(key):
     return {"month": now.month, "month2": nxt.month, "items": out[:60]}
 
 
-def culture(key):
-    """파주 공연·전시 (한국문화정보원 한눈에보는문화정보 cultureinfo/area2, XML). 이번 달에 열리는 것."""
+# ── 파주 공연·전시 (2026-12-24 부터): 파주문화재단 + 파주시 '이달의 문화행사' 목록 화면 ──
+#   예전에 쓰던 한국문화정보원 '한눈에보는문화정보' API 는 문화포털이 닫히면서(2027-02-12 예정) 중단된다.
+#   열쇠가 필요 없고, 두 곳 모두 robots.txt 가 이 쪽들을 막지 않는다. 제목·날짜·장소·포스터 주소만 가져온다.
+CF = "https://www.pajucf.or.kr/business/"
+TOUR = "https://tour.paju.go.kr"
+
+
+def _page(url, timeout=20):
+    """웹 화면 하나 읽기. 접속이 끊기면 한 번 더 해 본다."""
+    for i in range(2):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; news-rajin/1.0)"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
+        except Exception:
+            if i:
+                raise
+            time.sleep(2)
+
+
+def _text(h):
+    return re.sub(r"[\s\u200b]+", " ", html.unescape(re.sub(r"<[^>]+>", "", h or ""))).strip()
+
+
+def _days(t):
+    """'2026-12-26(토) ~ 2026-12-26(토)' → (시작, 끝). 끝이 시작보다 빠르게 잘못 적힌 것은 하루짜리로 본다."""
+    d = [x.replace("-", "") for x in re.findall(r"\d{4}-\d{2}-\d{2}", t or "")]
+    if not d:
+        return "", ""
+    return d[0], max(d[0], d[1] if len(d) > 1 else d[0])
+
+
+def paju_cf():
+    """파주문화재단 공연(02_1)·전시(02_2) 목록"""
+    out, cards = [], 0
+    for page, kind in (("02_1.php", "공연"), ("02_1.php?page=2", "공연"), ("02_2.php", "전시")):
+        for no, b in re.findall(r'<a href="02_\d_view\.php\?no=(\d+)[^"]*">(.*?)</a>', _page(CF + page), re.S):
+            cards += 1
+            p = [_text(x) for x in re.findall(r'<p class="txt[^>]*>(.*?)</p>', b, re.S)]
+            if len(p) < 3 or p[0].startswith("[안내]"):
+                continue
+            s, e = _days(p[2])
+            img = re.search(r'<img src="(/board/[^"]+)"', b)
+            title = re.sub(r"^(\[(대관|기획|기획전시|공연|전시)\]\s*)+", "", p[0])
+            if s and title:
+                out.append({"title": title, "addr": p[1], "start": s, "end": e, "id": "cf" + no, "kind": kind,
+                            "img": "https://www.pajucf.or.kr" + img.group(1) if img else "",
+                            "url": f"{CF}{page[:4]}_view.php?no={no}"})
+    if not cards:
+        raise RuntimeError("파주문화재단 목록 모양이 바뀌었습니다")
+    return out
+
+
+def paju_tour():
+    """파주시 '이달의 문화행사' 중 축제(1001)·전시(1003)·공연(1004)"""
+    out, cards = [], 0
+    for cd, kind in (("1004", "공연"), ("1003", "전시"), ("1001", "축제")):
+        h = _page(f"{TOUR}/user/link/cultural/BD_selectCulturalList.do?q_cultClassCd={cd}")
+        for b in re.findall(r"<li>(.*?)</li>", h, re.S):
+            no = re.search(r"jsCulturalView\((\d+)\)", b)
+            if not no:
+                continue
+            cards += 1
+            t = re.search(r'<span class="titl">(.*?)</span>', b, re.S)
+            title = re.sub(r"^\[[^\]]*\]\s*", "", _text(t.group(1))) if t else ""
+            when = re.search(r"행사 :</strong>([^<]*)", b)
+            place = re.search(r"장소 :</strong>(.*?)</em>", b, re.S)
+            img = re.search(r'<img src="(/upload/[^"]+)"', b)
+            s, e = _days(when.group(1) if when else "")
+            if s and title:
+                out.append({"title": title, "addr": _text(place.group(1)) if place else "", "start": s, "end": e, "id": "tour" + no.group(1),
+                            "kind": kind, "img": TOUR + img.group(1).replace("//", "/") if img else "",
+                            "url": f"{TOUR}/user/link/cultural/BD_selectCulturalView.do?cultMstSn={no.group(1)}"})
+    if not cards:
+        raise RuntimeError("파주시 문화행사 목록 모양이 바뀌었습니다")
+    return out
+
+
+def paju_events(key):
+    """축제·공연·전시를 출처마다 따로 받는다. 못 받은 출처는 지난번에 받은 것을 이어 쓴다
+    (자동 갱신이 해외 서버에서 돌아 국내 공공 사이트 접속이 자주 끊기기 때문)."""
     now = now_kst()
     month0 = now.replace(day=1)
-    m1 = ((((month0 + timedelta(days=32)).replace(day=1)) + timedelta(days=32)).replace(day=1) - timedelta(days=1)).strftime("%Y%m%d")   # 다음 달 말까지
-    out, page = [], 1
-    while page <= 5:
-        q = urllib.parse.urlencode({"serviceKey": key, "PageNo": page, "numOfrows": 100, "sido": "경기", "gugun": "파주시",
-                                    "from": month0.strftime("%Y%m%d"), "to": m1})
-        req = urllib.request.Request("https://apis.data.go.kr/B553457/cultureinfo/area2?" + q, headers={"User-Agent": "news-weather/1.0"})
-        with urllib.request.urlopen(req, timeout=25) as r:
-            root = ET.fromstring(r.read())
-        code = (root.findtext(".//resultCode") or "").strip()
-        if code and code not in ("00", "0000"):
-            raise RuntimeError(f"{code} {root.findtext('.//resultMsg')}")
-        its = root.findall(".//item")
-        for it in its:
-            g = lambda k: (it.findtext(k) or "").strip()
-            # 지역(시군구)이 비어 있는 건 다른 지역(부천·수원·양평 등) 행사가 섞여 들어와서 뺀다 — 파주가 확인되는 것만
-            if "파주" not in g("sigungu") + g("place") + g("area") + g("title"):
-                continue
-            out.append({"title": g("title"), "addr": g("place"), "start": g("startDate").replace(".", "").replace("-", ""),
-                        "end": g("endDate").replace(".", "").replace("-", ""), "img": g("thumbnail").replace("http://", "https://"),
-                        "id": g("seq"), "kind": g("realmName")})
-        total = int(root.findtext(".//totalCount") or 0)
-        if page * 100 >= total or not its:
-            break
-        page += 1
-    return out
+    nxt = (month0 + timedelta(days=32)).replace(day=1)
+    m0, m1 = month0.strftime("%Y%m%d"), ((nxt + timedelta(days=32)).replace(day=1) - timedelta(days=1)).strftime("%Y%m%d")
+    fest = {"month": now.month, "month2": nxt.month, "items": [], "need_key": not key, "src": {}, "errors": {}}
+    jobs = {"cf": paju_cf, "tour": paju_tour}
+    if key:
+        jobs["fest"] = lambda: festivals(key)["items"]
+    got = {}
+
+    def one(name, fn):
+        try:
+            got[name] = {"at": now.strftime("%Y-%m-%d %H:%M"), "items": fn()}
+        except Exception as e:
+            fest["errors"][name] = (str(e) or type(e).__name__)[:200]
+
+    ths = [threading.Thread(target=one, args=x, daemon=True) for x in jobs.items()]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(130)
+    prev = {}
+    if len(got) < 3:
+        try:
+            prev = json.loads(_page("https://news.rajin.live/paju_fest.json", 10)).get("src") or {}
+        except Exception as e:
+            print("지난 행사 자료를 못 읽음:", e)
+    for name in ("fest", "cf", "tour"):        # 앞의 것 우선 (겹치면 뒤의 것을 뺀다)
+        if name not in got and name in jobs:
+            fest["errors"].setdefault(name, "시간 초과")
+        src = got.get(name) or prev.get(name)
+        if not src:
+            continue
+        its = [x for x in src.get("items", []) if x.get("start", "") <= m1 and x.get("end", "") >= m0]
+        fest["src"][name] = {"at": src.get("at", ""), "items": its}
+        fest["items"] += its
+    today = now.strftime("%Y%m%d")
+    fest["items"] = sorted(fest["items"], key=lambda x: (x["end"] < today, x["start"]))[:100]
+    return fest
 
 
 # 전국 주요 도시 (이름, 위도, 경도) — 지도 위 위치에도 씀
@@ -366,20 +457,7 @@ def build(out_dir):
             json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
         print(f"날씨: {'열쇠 없음' if d['need_key'] else '받음'} · 오류 {list(d['errors']) or '없음'} · {time.time() - t0:.1f}초")
         key = os.environ.get("DATA_GO_KR_KEY", "").strip()
-        fest = {"month": now_kst().month, "month2": (now_kst().replace(day=1) + timedelta(days=32)).month, "items": [], "need_key": not key}
-        if key:
-            try:
-                fest.update(festivals(key))
-            except Exception as e:
-                fest["error"] = str(e)[:200]
-            try:                       # 공연·전시 (한국문화정보원) — 활용신청 전이면 건너뜀
-                seen = {x["title"] for x in fest["items"]}
-                more = [x for x in culture(key) if x["title"] not in seen]
-                today = now_kst().strftime("%Y%m%d")
-                fest["items"] = sorted(fest["items"] + more, key=lambda x: (x["end"] < today, x["start"]))[:80]
-                fest["culture"] = len(more)
-            except Exception as e:
-                fest["culture_error"] = str(e)[:200]
+        fest = paju_events(key)
         try:                           # 직접 적은 행사 (paju_fest_extra.json) — 두 API에 없는 것 보충
             ex = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "paju_fest_extra.json"), encoding="utf-8")).get("items", [])
             m0 = now_kst().replace(day=1).strftime("%Y%m%d")
@@ -432,7 +510,8 @@ def build(out_dir):
         fest["items"] = uniq
         with open(os.path.join(out_dir, "paju_fest.json"), "w", encoding="utf-8") as f:
             json.dump(fest, f, ensure_ascii=False, separators=(",", ":"))
-        print(f"파주 축제·행사: {len(fest['items'])}건 (공연·전시 {fest.get('culture', 0)}){' · 축제 오류 ' + fest['error'] if fest.get('error') else ''}{' · 공연전시 오류 ' + fest['culture_error'] if fest.get('culture_error') else ''}")
+        print(f"파주 축제·행사: {len(fest['items'])}건 · " + ", ".join(f"{k} {len(v['items'])}건({v['at']})" for k, v in fest["src"].items())
+              + (f" · 오류 {fest['errors']}" if fest["errors"] else ""))
     except Exception as e:
         print("날씨 실패:", e)
 
